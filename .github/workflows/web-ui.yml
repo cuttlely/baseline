@@ -1,0 +1,154 @@
+name: Web UI
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['docs/**', '.projects/**', '**/*.md']
+  pull_request:
+    paths-ignore: ['docs/**', '.projects/**', '**/*.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  detect:
+    if: vars.ENABLE_WEB == 'true' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      web: ${{ steps.files.outputs.web }}
+      playwright: ${{ steps.files.outputs.playwright }}
+      a11y: ${{ steps.files.outputs.a11y }}
+      lighthouse: ${{ steps.files.outputs.lighthouse }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: files
+        shell: bash
+        run: |
+          if [[ ! -f package.json ]]; then exit 0; fi
+          echo "web=true" >> "$GITHUB_OUTPUT"
+          if compgen -G 'playwright.config.*' > /dev/null; then
+            echo "playwright=true" >> "$GITHUB_OUTPUT"
+          fi
+          if jq -e '.scripts.a11y' package.json > /dev/null; then
+            echo "a11y=script" >> "$GITHUB_OUTPUT"
+          elif [[ -f a11y.json ]]; then
+            echo "a11y=config" >> "$GITHUB_OUTPUT"
+          fi
+          for config in .lighthouserc* lighthouserc*; do
+            if [[ -f "$config" && "$config" =~ ^\.?lighthouserc[.a-zA-Z0-9_-]*$ ]]; then
+              echo "lighthouse=$config" >> "$GITHUB_OUTPUT"
+              break
+            fi
+          done
+
+  web-check:
+    needs: detect
+    if: needs.detect.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install dependencies
+        run: |
+          if [[ -f package-lock.json || -f npm-shrinkwrap.json ]]; then
+            npm ci
+          else
+            npm install
+          fi
+      - run: npm run lint --if-present
+      - run: npm test --if-present
+      - run: npm run build --if-present
+
+  playwright:
+    needs: detect
+    if: needs.detect.outputs.playwright == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install dependencies
+        run: |
+          if [[ -f package-lock.json || -f npm-shrinkwrap.json ]]; then
+            npm ci
+          else
+            npm install
+          fi
+      - run: npx --no-install playwright install --with-deps
+      - run: npx --no-install playwright test
+
+  accessibility:
+    needs: detect
+    if: needs.detect.outputs.a11y != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install dependencies
+        run: |
+          if [[ -f package-lock.json || -f npm-shrinkwrap.json ]]; then
+            npm ci
+          else
+            npm install
+          fi
+      - name: Run the project's axe-core suite
+        if: needs.detect.outputs.a11y == 'script'
+        run: npm run a11y
+      - name: Check configured URLs with @axe-core/cli
+        if: needs.detect.outputs.a11y == 'config'
+        run: |
+          jq -e '.urls | type == "array" and length > 0 and all(.[]; test("^https?://"))' a11y.json >/dev/null
+          mapfile -t urls < <(jq -r '.urls[]' a11y.json)
+          npx --no-install axe --exit "${urls[@]}"
+
+  lighthouse:
+    needs: detect
+    if: needs.detect.outputs.lighthouse != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install dependencies
+        run: |
+          if [[ -f package-lock.json || -f npm-shrinkwrap.json ]]; then
+            npm ci
+          else
+            npm install
+          fi
+      - run: npm run build --if-present
+      - uses: treosh/lighthouse-ci-action@f7fbad214a576787230bb9581f4137bc3cbef008 # 13.9.0
+        with:
+          configPath: ./${{ needs.detect.outputs.lighthouse }}
+          temporaryPublicStorage: false
+          uploadArtifacts: true

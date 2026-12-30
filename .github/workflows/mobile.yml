@@ -1,0 +1,94 @@
+name: Mobile
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['docs/**', '.projects/**', '**/*.md']
+  pull_request:
+    paths-ignore: ['docs/**', '.projects/**', '**/*.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  detect:
+    if: vars.ENABLE_MOBILE == 'true' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      react_native: ${{ steps.files.outputs.react_native }}
+      flutter: ${{ steps.files.outputs.flutter }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: files
+        shell: bash
+        run: |
+          if [[ -f package.json ]] && jq -e '(.dependencies + .devDependencies) | .expo or .["react-native"]' package.json >/dev/null; then
+            echo "react_native=true" >> "$GITHUB_OUTPUT"
+          fi
+          if [[ -f pubspec.yaml ]]; then echo "flutter=true" >> "$GITHUB_OUTPUT"; fi
+
+  react-native-expo:
+    needs: detect
+    if: needs.detect.outputs.react_native == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install dependencies
+        run: |
+          if [[ -f package-lock.json || -f npm-shrinkwrap.json ]]; then
+            npm ci
+          else
+            npm install
+          fi
+      - run: npm run lint --if-present
+      - run: npm test --if-present
+      - id: auth
+        if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || github.event_name == 'workflow_dispatch'
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          if [[ -n "${EXPO_TOKEN:-}" && -f eas.json ]]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: expo/expo-github-action@fff17c9d151baaa36bea7a3c408ba2345fd38b7e # 9.0.3
+        if: steps.auth.outputs.ready == 'true'
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+      - name: Start the remote EAS build
+        if: steps.auth.outputs.ready == 'true'
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: eas build --platform all --non-interactive --no-wait
+
+  flutter:
+    needs: detect
+    if: needs.detect.outputs.flutter == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          channel: stable
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
+      - run: flutter build apk --debug

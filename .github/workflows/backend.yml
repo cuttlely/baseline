@@ -1,0 +1,71 @@
+name: Backend
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['docs/**', '.projects/**', '**/*.md']
+  pull_request:
+    paths-ignore: ['docs/**', '.projects/**', '**/*.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  detect:
+    if: vars.ENABLE_BACKEND == 'true' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      runtimes: ${{ steps.files.outputs.runtimes }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: files
+        shell: bash
+        run: |
+          runtimes=()
+          if [[ -f package.json ]]; then runtimes+=(node); fi
+          if [[ -f pyproject.toml || -f requirements.txt ]]; then runtimes+=(python); fi
+          if [[ -f go.mod ]]; then runtimes+=(go); fi
+          if [[ -f pom.xml ]] || compgen -G 'build.gradle*' > /dev/null; then runtimes+=(java); fi
+          printf 'runtimes=%s\n' "$(jq -cn '$ARGS.positional' --args "${runtimes[@]}")" >> "$GITHUB_OUTPUT"
+
+  backend-verify:
+    needs: detect
+    if: needs.detect.outputs.runtimes != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        runtime: ${{ fromJson(needs.detect.outputs.runtimes) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: matrix.runtime == 'node'
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        if: matrix.runtime == 'python'
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: matrix.runtime == 'go'
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        if: matrix.runtime == 'java'
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: make verify

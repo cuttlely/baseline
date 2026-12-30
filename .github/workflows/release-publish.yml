@@ -1,0 +1,74 @@
+name: Release publication
+
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to publish (for example v1.2.3)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+    outputs:
+      commit: ${{ steps.source.outputs.commit }}
+    steps:
+      - name: Check the tag before selecting source
+        run: |
+          [[ "$TAG" == v*.*.* ]]
+          git check-ref-format "refs/tags/$TAG"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event_name == 'push' && github.sha || format('refs/tags/{0}', inputs.tag) }}
+      - id: source
+        run: echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - run: make verify
+      - name: Package source, SHA256SUMS.txt and release-manifest.json
+        run: bash .github/scripts/package-release.sh "$TAG"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-assets
+          path: ${{ runner.temp }}/release/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: package
+    environment: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-assets
+          path: release
+      - name: Confirm the tag still points to the verified commit and publish
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+          COMMIT: ${{ needs.package.outputs.commit }}
+        working-directory: release
+        run: |
+          [[ "$(gh api "repos/$GH_REPO/commits/refs/tags/$TAG" --jq .sha)" == "$COMMIT" ]]
+          sha256sum -c SHA256SUMS.txt
+          prerelease_args=()
+          if [[ "$TAG" == *-* ]]; then prerelease_args+=(--prerelease); fi
+          gh release create "$TAG" "${prerelease_args[@]}" --verify-tag --generate-notes \
+            "source-$TAG.tar.gz" SHA256SUMS.txt release-manifest.json

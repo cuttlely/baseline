@@ -1,0 +1,98 @@
+name: CodeQL
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '23 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  detect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      languages: ${{ steps.scan.outputs.languages }}
+      has_languages: ${{ steps.scan.outputs.has_languages }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: scan
+        env:
+          CODEQL_LANGUAGES: ${{ vars.CODEQL_LANGUAGES }}
+        shell: python
+        run: |
+          import json
+          import os
+          from pathlib import Path
+          import subprocess
+
+          extensions = {
+              "javascript-typescript": ".js .jsx .mjs .cjs .ts .tsx .mts .cts",
+              "python": ".py .pyw",
+              "go": ".go",
+              "java-kotlin": ".java .kt .kts",
+              "swift": ".swift",
+              "ruby": ".rb .erb",
+              "cpp": ".c .cc .cpp .cxx .h .hh .hpp .hxx",
+              "csharp": ".cs",
+          }
+          override = os.environ.get("CODEQL_LANGUAGES")
+          if override:
+              selected = json.loads(override)
+              supported = {"actions", *extensions}
+              if not isinstance(selected, list) or not all(
+                  isinstance(item, str) and item in supported for item in selected
+              ):
+                  raise ValueError("CODEQL_LANGUAGES must be a JSON array of supported language IDs")
+              languages = set(selected)
+          else:
+              paths = subprocess.check_output(["git", "ls-files", "-z"]).split(b"\0")
+              found = {Path(os.fsdecode(path)).suffix.lower() for path in paths}
+              languages = {key for key, values in extensions.items() if found.intersection(values.split())}
+          if any(p.is_file() and p.suffix in (".yml", ".yaml") for p in Path(".github/workflows").glob("*")):
+              languages.add("actions")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              print("languages=" + json.dumps(sorted(languages)), file=output)
+              print("has_languages=" + str(bool(languages)).lower(), file=output)
+
+  analyze:
+    needs: detect
+    if: ${{ needs.detect.outputs.has_languages == 'true' }}
+    runs-on: ${{ matrix.language == 'swift' && 'macos-latest' || 'ubuntu-latest' }}
+    timeout-minutes: 60
+    permissions:
+      security-events: write
+      actions: read
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        language: ${{ fromJson(needs.detect.outputs.languages) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@6f2ac81f5cd81fe351a197ba0b00d91d03cd2aee # v4.39.0
+        if: matrix.language == 'actions'
+        with:
+          languages: actions
+          config-file: ./.github/codeql/codeql-config.yml
+      - uses: github/codeql-action/init@6f2ac81f5cd81fe351a197ba0b00d91d03cd2aee # v4.39.0
+        if: matrix.language != 'actions'
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ contains(fromJson('["go","java-kotlin","swift"]'), matrix.language) && 'autobuild' || 'none' }}
+          config-file: ./.github/codeql/codeql-config.yml
+      - uses: github/codeql-action/analyze@6f2ac81f5cd81fe351a197ba0b00d91d03cd2aee # v4.39.0
+        with:
+          category: /language:${{ matrix.language }}

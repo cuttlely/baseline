@@ -1,0 +1,40 @@
+name: Release preparation
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to package (for example 1.2.3)
+        required: true
+        type: string
+      dry_run:
+        description: Mark as a rehearsal and retain the artifact for one day
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: make verify
+      - name: Create source archive, SHA256SUMS.txt and release-manifest.json
+        env:
+          VERSION: ${{ inputs.version }}
+        run: bash .github/scripts/package-release.sh "v${VERSION#v}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ inputs.dry_run && 'rehearsal' || 'candidate' }}-${{ github.sha }}
+          path: ${{ runner.temp }}/release/
+          if-no-files-found: error
+          retention-days: ${{ inputs.dry_run && 1 || 14 }}
