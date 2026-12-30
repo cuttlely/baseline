@@ -23,7 +23,6 @@ jobs:
     timeout-minutes: 5
     outputs:
       project: ${{ steps.files.outputs.project }}
-      ready: ${{ steps.signing.outputs.ready }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -33,22 +32,6 @@ jobs:
         run: |
           if find . -type d \( -name '*.xcodeproj' -o -name '*.xcworkspace' \) -print -quit | grep -q .; then
             echo "project=true" >> "$GITHUB_OUTPUT"
-          fi
-      - id: signing
-        if: steps.files.outputs.project == 'true' && ((github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || github.event_name == 'workflow_dispatch')
-        env:
-          IOS_CERTIFICATE_BASE64: ${{ secrets.IOS_CERTIFICATE_BASE64 }}
-          IOS_CERTIFICATE_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
-          IOS_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
-          APP_STORE_CONNECT_API_KEY_JSON: ${{ secrets.APP_STORE_CONNECT_API_KEY_JSON }}
-        run: |
-          if [[ -n "${IOS_CERTIFICATE_BASE64:-}" &&
-                -n "${IOS_CERTIFICATE_PASSWORD:-}" &&
-                -n "${IOS_PROVISIONING_PROFILE_BASE64:-}" &&
-                -n "${APP_STORE_CONNECT_API_KEY_JSON:-}" ]]; then
-            echo "ready=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "Signing credentials incomplete. Distribution will be skipped."
           fi
 
   ios-test:
@@ -87,19 +70,37 @@ jobs:
     needs: [detect, ios-test]
     environment: release
     if: >-
-      needs.detect.outputs.ready == 'true' &&
+      needs.detect.outputs.project == 'true' &&
       ((github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || github.event_name == 'workflow_dispatch')
     runs-on: macos-latest
     timeout-minutes: 60
     steps:
+      - id: signing
+        env:
+          IOS_CERTIFICATE_BASE64: ${{ secrets.IOS_CERTIFICATE_BASE64 }}
+          IOS_CERTIFICATE_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
+          IOS_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
+          APP_STORE_CONNECT_API_KEY_JSON: ${{ secrets.APP_STORE_CONNECT_API_KEY_JSON }}
+        run: |
+          if [[ -n "${IOS_CERTIFICATE_BASE64:-}" &&
+                -n "${IOS_CERTIFICATE_PASSWORD:-}" &&
+                -n "${IOS_PROVISIONING_PROFILE_BASE64:-}" &&
+                -n "${APP_STORE_CONNECT_API_KEY_JSON:-}" ]]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Signing credentials incomplete in release environment. TestFlight upload skipped."
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.signing.outputs.ready == 'true'
         with:
           persist-credentials: false
       - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
+        if: steps.signing.outputs.ready == 'true'
         with:
           ruby-version: '3.3'
           bundler-cache: true
       - name: Sign and deliver through the project's TestFlight lane
+        if: steps.signing.outputs.ready == 'true'
         env:
           IOS_CERTIFICATE_BASE64: ${{ secrets.IOS_CERTIFICATE_BASE64 }}
           IOS_CERTIFICATE_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}

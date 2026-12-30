@@ -23,7 +23,6 @@ jobs:
     timeout-minutes: 5
     outputs:
       root: ${{ steps.files.outputs.root }}
-      ready: ${{ steps.signing.outputs.ready }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -37,22 +36,6 @@ jobs:
               break
             fi
           done
-      - id: signing
-        if: steps.files.outputs.root != '' && ((github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || github.event_name == 'workflow_dispatch')
-        env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: |
-          if [[ -n "${ANDROID_KEYSTORE_BASE64:-}" &&
-                -n "${ANDROID_KEYSTORE_PASSWORD:-}" &&
-                -n "${ANDROID_KEY_ALIAS:-}" &&
-                -n "${ANDROID_KEY_PASSWORD:-}" ]]; then
-            echo "ready=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "Signing credentials incomplete. Distribution will be skipped."
-          fi
 
   android-check:
     needs: detect
@@ -75,22 +58,42 @@ jobs:
     needs: [detect, android-check]
     environment: release
     if: >-
-      needs.detect.outputs.ready == 'true' &&
+      needs.detect.outputs.root != '' &&
       ((github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
+      - id: signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [[ -n "${ANDROID_KEYSTORE_BASE64:-}" &&
+                -n "${ANDROID_KEYSTORE_PASSWORD:-}" &&
+                -n "${ANDROID_KEY_ALIAS:-}" &&
+                -n "${ANDROID_KEY_PASSWORD:-}" ]]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Signing credentials incomplete in release environment. Signed AAB build and Play upload skipped."
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.signing.outputs.ready == 'true'
         with:
           persist-credentials: false
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        if: steps.signing.outputs.ready == 'true'
         with:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-      - run: ./gradlew :app:bundleRelease
+        if: steps.signing.outputs.ready == 'true'
+      - if: steps.signing.outputs.ready == 'true'
+        run: ./gradlew :app:bundleRelease
         working-directory: ${{ needs.detect.outputs.root }}
       - id: sign
+        if: steps.signing.outputs.ready == 'true'
         uses: r0adkll/sign-android-release@349ebdef58775b1e0d8099458af0816dc79b6407 # v1
         with:
           releaseDirectory: ${{ needs.detect.outputs.root }}/app/build/outputs/bundle/release
@@ -99,12 +102,14 @@ jobs:
           alias: ${{ secrets.ANDROID_KEY_ALIAS }}
           keyPassword: ${{ secrets.ANDROID_KEY_PASSWORD }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.signing.outputs.ready == 'true'
         with:
           name: signed-bundle
           path: ${{ steps.sign.outputs.signedReleaseFile }}
           if-no-files-found: error
           retention-days: 7
       - id: play
+        if: steps.signing.outputs.ready == 'true'
         env:
           ANDROID_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.ANDROID_PLAY_SERVICE_ACCOUNT_JSON }}
         run: |
@@ -112,7 +117,7 @@ jobs:
             echo "ready=true" >> "$GITHUB_OUTPUT"
           fi
       - uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
-        if: steps.play.outputs.ready == 'true'
+        if: steps.signing.outputs.ready == 'true' && steps.play.outputs.ready == 'true'
         with:
           serviceAccountJsonPlainText: ${{ secrets.ANDROID_PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: ${{ vars.ANDROID_PACKAGE_NAME }}

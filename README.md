@@ -40,7 +40,7 @@ Here **main** means a push to `main`, **PR** means `pull_request`, **tag** means
 | [Infrastructure](.github/workflows/infra.yml) | Off | main, PR, manual | `ENABLE_INFRA=true` |
 | [Web UI](.github/workflows/web-ui.yml) | Off | main, PR, manual | `ENABLE_WEB=true` |
 | [Backend](.github/workflows/backend.yml) | Off | main, PR, manual | `ENABLE_BACKEND=true` |
-| [Mobile](.github/workflows/mobile.yml) | Off | main, PR, manual | `ENABLE_MOBILE=true` |
+| [Mobile](.github/workflows/mobile.yml) | Off | main, PR, tag, manual | `ENABLE_MOBILE=true` |
 | [iOS](.github/workflows/ios.yml) | Off | main, PR, tag, manual | `ENABLE_IOS=true` |
 | [Android](.github/workflows/android.yml) | Off | main, PR, tag, manual | `ENABLE_ANDROID=true` |
 
@@ -61,9 +61,9 @@ Use **Settings → Secrets and variables → Actions**. Enter enable flags as re
 | [Infrastructure](docs/infra.md) | `ENABLE_INFRA`, optional `IAC_TOOL=opentofu` | Plans require `INFRA_CREDENTIALS_READY` and working provider access. Optional `TF_API_TOKEN` for HCP Terraform |
 | [Web](docs/ui.md) | `ENABLE_WEB` | None |
 | [Backend](docs/application.md) | `ENABLE_BACKEND` | None |
-| [Mobile](docs/mobile.md) | `ENABLE_MOBILE` | `EXPO_TOKEN` only for EAS builds |
-| [iOS](docs/ios.md) | `ENABLE_IOS`, optional `IOS_SCHEME` | TestFlight requires `IOS_CERTIFICATE_BASE64`, `IOS_CERTIFICATE_PASSWORD`, `IOS_PROVISIONING_PROFILE_BASE64` and `APP_STORE_CONNECT_API_KEY_JSON` |
-| [Android](docs/android.md) | `ENABLE_ANDROID`, `ANDROID_PACKAGE_NAME` for Play | Signing requires `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`. Play also requires `ANDROID_PLAY_SERVICE_ACCOUNT_JSON` |
+| [Mobile](docs/mobile.md) | `ENABLE_MOBILE` | `EXPO_TOKEN` in the `release` environment (EAS builds on tag or manual run) |
+| [iOS](docs/ios.md) | `ENABLE_IOS`, optional `IOS_SCHEME` | Store `IOS_CERTIFICATE_BASE64`, `IOS_CERTIFICATE_PASSWORD`, `IOS_PROVISIONING_PROFILE_BASE64` and `APP_STORE_CONNECT_API_KEY_JSON` in the `release` environment |
+| [Android](docs/android.md) | `ENABLE_ANDROID`, `ANDROID_PACKAGE_NAME` for Play | Store `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` and optional `ANDROID_PLAY_SERVICE_ACCOUNT_JSON` in the `release` environment |
 
 ## Recommended GitHub settings
 
@@ -71,6 +71,7 @@ Use **Settings → Secrets and variables → Actions**. Enter enable flags as re
 - **Actions** — Set default workflow token permissions to read-only. Allow the pinned actions in this repository and review any increases in access.
 - **Main ruleset** — Target `refs/heads/main`. Block deletions and non-fast-forward pushes (force pushes). Require pull requests with at least one independent approval and resolved conversations. Require strict status checks `lint`, `typecheck`, `test` and `build` with the branch up to date before merging. Select the checks after their first successful run. Require linear history where practical. Signed commits are optional.
 - **Release tags ruleset** — Target `refs/tags/v*`. Block deletions, updates and non-fast-forward pushes. Restrict creation to trusted release maintainers.
+- **Release environment** — Create a `release` environment with required reviewers and deployment branch/tag rules before adding signing or store-upload secrets (note: required reviewers on private repositories require a paid GitHub plan).
 - **Security** — Enable private vulnerability reporting, dependency alerts and security updates. Confirm code scanning availability before relying on its results.
 
 ## Adapting the template
