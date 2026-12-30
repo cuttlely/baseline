@@ -44,13 +44,13 @@ Here **main** means a push to `main`, **PR** means `pull_request`, **tag** means
 | [iOS](.github/workflows/ios.yml) | Off | main, PR, tag, manual | `ENABLE_IOS=true` |
 | [Android](.github/workflows/android.yml) | Off | main, PR, tag, manual | `ENABLE_ANDROID=true` |
 
-Infrastructure watches configuration, Dockerfiles, YAML and its discovery script. Other optional sets ignore changes confined to Markdown, `docs/` or `.projects/` on branch pushes and PRs. Required checks have no path filters. New PR runs cancel older runs for that PR. Main runs keep running.
+Infrastructure watches configuration, Dockerfiles, YAML and its discovery script. Other optional sets ignore changes confined to Markdown, `docs/` or `.projects/` on branch pushes and PRs. Required checks have no path filters. New PR runs cancel older runs for that PR. Active `main` runs are not canceled in progress.
 
 [Dependabot](.github/dependabot.yml) starts with `github-actions` active so an empty repository stays green. Nine additional ecosystems (`npm`, `pip`, `gomod`, `gradle`, `maven`, `docker`, `terraform`, `bundler`, `pub`) are included as ready-to-uncomment blocks in `.github/dependabot.yml` — uncomment each one once its manifest exists and adjust `directory` for nested projects.
 
 ## Variables and secrets
 
-Use **Settings → Secrets and variables → Actions**. Enter enable flags as repository variables with the value `true`. Leave unused secrets unset. GitHub supplies `GITHUB_TOKEN` automatically.
+Use **Settings → Secrets and variables → Actions**. Enter enable flags as repository variables with the value `true`. Leave unused secrets unset. GitHub supplies `GITHUB_TOKEN` automatically. For Mobile, iOS, and Android distribution jobs (`environment: release`), missing credentials warn and skip on tag pushes (or manual runs with `upload=false`), while partial credentials or manual runs with `upload=true` (default) fail with an error.
 
 | Set | Repository variables | Secrets and prerequisites |
 | --- | --- | --- |

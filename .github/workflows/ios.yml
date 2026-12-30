@@ -8,6 +8,12 @@ on:
   pull_request:
     paths-ignore: ['docs/**', '.projects/**', '**/*.md']
   workflow_dispatch:
+    inputs:
+      upload:
+        description: Fail if distribution credentials are missing (set false to allow skipping TestFlight upload)
+        required: false
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -81,14 +87,33 @@ jobs:
           IOS_CERTIFICATE_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
           IOS_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
           APP_STORE_CONNECT_API_KEY_JSON: ${{ secrets.APP_STORE_CONNECT_API_KEY_JSON }}
+          MANUAL_UPLOAD: ${{ github.event_name == 'workflow_dispatch' && inputs.upload }}
         run: |
-          if [[ -n "${IOS_CERTIFICATE_BASE64:-}" &&
-                -n "${IOS_CERTIFICATE_PASSWORD:-}" &&
-                -n "${IOS_PROVISIONING_PROFILE_BASE64:-}" &&
-                -n "${APP_STORE_CONNECT_API_KEY_JSON:-}" ]]; then
+          missing=()
+          present=0
+          for name in IOS_CERTIFICATE_BASE64 IOS_CERTIFICATE_PASSWORD IOS_PROVISIONING_PROFILE_BASE64 APP_STORE_CONNECT_API_KEY_JSON; do
+            if [[ -n "${!name:-}" ]]; then
+              present=$((present + 1))
+            else
+              missing+=("$name")
+            fi
+          done
+          if [[ ${#missing[@]} -eq 0 ]]; then
             echo "ready=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          missing_list=$(IFS=', '; echo "${missing[*]}")
+          if [[ $present -gt 0 ]]; then
+            echo "::error::Incomplete iOS signing credentials in release environment; missing: $missing_list"
+            echo "### TestFlight upload failed: incomplete credentials (missing: `$missing_list`)" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          elif [[ "${MANUAL_UPLOAD}" == "true" ]]; then
+            echo "::error::Manual upload requested, but iOS signing credentials are missing in release environment: $missing_list"
+            echo "### TestFlight upload failed: missing `$missing_list` in `release` environment" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
           else
-            echo "Signing credentials incomplete in release environment. TestFlight upload skipped."
+            echo "::warning::TestFlight upload skipped — missing secrets in release environment: $missing_list"
+            echo "### TestFlight upload skipped — missing `$missing_list` in `release` environment" >> "$GITHUB_STEP_SUMMARY"
           fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: steps.signing.outputs.ready == 'true'

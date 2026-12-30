@@ -16,3 +16,10 @@ Provide Fastlane through Bundler and implement an `ios testflight` lane. The lan
 | `APP_STORE_CONNECT_API_KEY_JSON` | App Store Connect API key JSON for Fastlane |
 
 Only a matching tag push or manual run with all four secrets can reach the lane after tests pass. Review the selected revision, build number and tester groups before dispatch. Confirm processing completes in App Store Connect.
+
+### Missing or partial credentials
+
+When the distribution job runs inside the `release` environment:
+- If **no** required credentials are configured on a tag push (or a manual run with `upload=false`), the job emits a `::warning::` annotation and a step-summary line naming the missing secrets and exits 0.
+- If credentials are **partially** configured, the job fails with `::error::` listing the missing secrets.
+- On a manual `workflow_dispatch` with `upload=true` (the default), missing credentials fail the job.

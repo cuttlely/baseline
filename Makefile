@@ -1,3 +1,4 @@
+.NOTPARALLEL:
 .PHONY: help lint typecheck test build verify
 
 help:

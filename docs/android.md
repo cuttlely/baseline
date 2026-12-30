@@ -20,3 +20,10 @@ The job runs `./gradlew :app:bundleRelease` and signs one unsigned AAB from `app
 Set `ANDROID_PACKAGE_NAME` to the application ID. Grant a service account access to the app's internal testing track and store its credentials as `ANDROID_PLAY_SERVICE_ACCOUNT_JSON`. With that secret present, the job uploads the signed bundle to `internal`. Leave it unset for signing alone.
 
 Use a new version code for each upload. Verify signing identity, install the build through the internal testing link and test an upgrade from the current release before promotion.
+
+### Missing or partial credentials
+
+When the distribution job runs inside the `release` environment:
+- If **no** required credentials are configured on a tag push (or a manual run with `upload=false`), the job emits a `::warning::` annotation and a step-summary line naming the missing secrets and exits 0.
+- If credentials are **partially** configured, the job fails with `::error::` listing the missing secrets.
+- On a manual `workflow_dispatch` with `upload=true` (the default), missing credentials fail the job.

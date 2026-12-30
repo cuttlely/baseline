@@ -8,6 +8,12 @@ on:
   pull_request:
     paths-ignore: ['docs/**', '.projects/**', '**/*.md']
   workflow_dispatch:
+    inputs:
+      upload:
+        description: Fail if distribution credentials are missing (set false to allow skipping EAS build)
+        required: false
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -72,9 +78,31 @@ jobs:
       - id: auth
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          MANUAL_UPLOAD: ${{ github.event_name == 'workflow_dispatch' && inputs.upload }}
         run: |
-          if [[ -n "${EXPO_TOKEN:-}" && -f eas.json ]]; then
-            echo "ready=true" >> "$GITHUB_OUTPUT"
+          missing=()
+          present=0
+          if [[ -n "${EXPO_TOKEN:-}" ]]; then present=$((present + 1)); else missing+=(EXPO_TOKEN); fi
+          if [[ -f eas.json ]]; then
+            if [[ $present -eq 1 ]]; then
+              echo "ready=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          else
+            missing+=("eas.json")
+          fi
+          missing_list=$(IFS=', '; echo "${missing[*]}")
+          if [[ $present -gt 0 ]]; then
+            echo "::error::Incomplete EAS build setup in release environment; missing: $missing_list"
+            echo "### EAS build failed: incomplete configuration (missing: `$missing_list`)" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          elif [[ "${MANUAL_UPLOAD}" == "true" ]]; then
+            echo "::error::Manual upload requested, but EAS build credentials/config are missing: $missing_list"
+            echo "### EAS build failed: missing `$missing_list` in `release` environment" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          else
+            echo "::warning::EAS build skipped — missing in release environment: $missing_list"
+            echo "### EAS build skipped — missing `$missing_list` in `release` environment" >> "$GITHUB_STEP_SUMMARY"
           fi
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: steps.auth.outputs.ready == 'true'

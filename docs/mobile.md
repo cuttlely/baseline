@@ -15,3 +15,10 @@ A root `pubspec.yaml` selects stable Flutter. The job resolves packages, runs `f
 ## Device checks
 
 Try first launch, offline recovery, interrupted sessions, permission denial, large text and assistive technology on a device. Follow the [iOS](ios.md) and [Android](android.md) guides for signed distribution.
+
+### Missing or partial credentials
+
+When the distribution job runs inside the `release` environment:
+- If **no** required credentials are configured on a tag push (or a manual run with `upload=false`), the job emits a `::warning::` annotation and a step-summary line naming the missing secrets and exits 0.
+- If credentials are **partially** configured, the job fails with `::error::` listing the missing secrets.
+- On a manual `workflow_dispatch` with `upload=true` (the default), missing credentials fail the job.
