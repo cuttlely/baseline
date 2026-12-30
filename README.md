@@ -31,7 +31,7 @@ Here **main** means a push to `main`, **PR** means `pull_request`, **tag** means
 
 | Workflow | Default | Events | Enable variable or condition |
 | --- | --- | --- | --- |
-| [CI](.github/workflows/ci.yml) | On | main, PR, manual | Always runs all four checks |
+| [CI](.github/workflows/ci.yml) | On | main, PR, merge queue, manual | Always runs all four checks |
 | [CodeQL](.github/workflows/codeql.yml) | On | main, PR, Monday 04:23 UTC, manual | Detects languages, including Actions |
 | [Security](.github/workflows/security.yml) | On | main, PR, manual | Secret scan on all events, dependency review on PRs |
 | [Release preparation](.github/workflows/release-prepare.yml) | On | manual | Required `version`, `dry_run` defaults to true |

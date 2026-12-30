@@ -17,3 +17,5 @@ The read-only job checks out the selected revision, runs `make verify` and rebui
 ## Recovery
 
 If verification fails, inspect the failed job and correct the source through review. Check for an existing release and partial uploads before retrying. Keep published tags immutable. For a bad release, communicate the affected versions, restore the previous known-good deployment and publish a corrected version under a new tag.
+
+The `publish` job runs inside the `release` GitHub environment. Configure required reviewers and branch/tag protection rules on that environment before publishing production tags.

@@ -1,6 +1,6 @@
 # Web interface
 
-Set `ENABLE_WEB=true` or run **Web UI** manually. The workflow looks for a root `package.json`. Each job uses Node 24, installs with `npm ci` when a lockfile exists and falls back to `npm install`. Commit a lockfile and adjust the install steps together if you use a different package manager.
+Set `ENABLE_WEB=true` or run **Web UI** manually. The workflow looks for a root `package.json`. Each job uses Node 24, installs with `npm ci` when `package-lock.json` or `npm-shrinkwrap.json` exists and falls back to `npm install`. Commit a lockfile and adjust the install steps together if you use a different package manager.
 
 | Input | Check |
 | --- | --- |
