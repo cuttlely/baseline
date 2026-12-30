@@ -91,18 +91,18 @@ jobs:
           else
             missing+=("eas.json")
           fi
-          missing_list=$(IFS=', '; echo "${missing[*]}")
+          missing_list=$(printf '%s, ' "${missing[@]}"); missing_list=${missing_list%, }
           if [[ $present -gt 0 ]]; then
             echo "::error::Incomplete EAS build setup in release environment; missing: $missing_list"
-            echo "### EAS build failed: incomplete configuration (missing: `$missing_list`)" >> "$GITHUB_STEP_SUMMARY"
+            printf '### EAS build failed: incomplete configuration (missing: `%s`)\n' "$missing_list" >> "$GITHUB_STEP_SUMMARY"
             exit 1
           elif [[ "${MANUAL_UPLOAD}" == "true" ]]; then
             echo "::error::Manual upload requested, but EAS build credentials/config are missing: $missing_list"
-            echo "### EAS build failed: missing `$missing_list` in `release` environment" >> "$GITHUB_STEP_SUMMARY"
+            printf '### EAS build failed: missing `%s` in `release` environment\n' "$missing_list" >> "$GITHUB_STEP_SUMMARY"
             exit 1
           else
             echo "::warning::EAS build skipped — missing in release environment: $missing_list"
-            echo "### EAS build skipped — missing `$missing_list` in `release` environment" >> "$GITHUB_STEP_SUMMARY"
+            printf '### EAS build skipped — missing `%s` in `release` environment\n' "$missing_list" >> "$GITHUB_STEP_SUMMARY"
           fi
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: steps.auth.outputs.ready == 'true'

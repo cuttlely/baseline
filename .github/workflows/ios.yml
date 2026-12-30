@@ -102,18 +102,18 @@ jobs:
             echo "ready=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          missing_list=$(IFS=', '; echo "${missing[*]}")
+          missing_list=$(printf '%s, ' "${missing[@]}"); missing_list=${missing_list%, }
           if [[ $present -gt 0 ]]; then
             echo "::error::Incomplete iOS signing credentials in release environment; missing: $missing_list"
-            echo "### TestFlight upload failed: incomplete credentials (missing: `$missing_list`)" >> "$GITHUB_STEP_SUMMARY"
+            printf '### TestFlight upload failed: incomplete credentials (missing: `%s`)\n' "$missing_list" >> "$GITHUB_STEP_SUMMARY"
             exit 1
           elif [[ "${MANUAL_UPLOAD}" == "true" ]]; then
             echo "::error::Manual upload requested, but iOS signing credentials are missing in release environment: $missing_list"
-            echo "### TestFlight upload failed: missing `$missing_list` in `release` environment" >> "$GITHUB_STEP_SUMMARY"
+            printf '### TestFlight upload failed: missing `%s` in `release` environment\n' "$missing_list" >> "$GITHUB_STEP_SUMMARY"
             exit 1
           else
             echo "::warning::TestFlight upload skipped — missing secrets in release environment: $missing_list"
-            echo "### TestFlight upload skipped — missing `$missing_list` in `release` environment" >> "$GITHUB_STEP_SUMMARY"
+            printf '### TestFlight upload skipped — missing `%s` in `release` environment\n' "$missing_list" >> "$GITHUB_STEP_SUMMARY"
           fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: steps.signing.outputs.ready == 'true'

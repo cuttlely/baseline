@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       upload:
-        description: Fail if distribution credentials are missing (set false to allow skipping signed AAB and Play upload)
+        description: Fail if signing credentials are missing (set false to allow skipping signed AAB; Play upload remains optional)
         required: false
         type: boolean
         default: true
@@ -90,18 +90,18 @@ jobs:
             echo "ready=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          missing_list=$(IFS=', '; echo "${missing[*]}")
+          missing_list=$(printf '%s, ' "${missing[@]}"); missing_list=${missing_list%, }
           if [[ $present -gt 0 ]]; then
             echo "::error::Incomplete Android signing credentials in release environment; missing: $missing_list"
-            echo "### Android release failed: incomplete credentials (missing: `$missing_list`)" >> "$GITHUB_STEP_SUMMARY"
+            printf '### Android release failed: incomplete credentials (missing: `%s`)\n' "$missing_list" >> "$GITHUB_STEP_SUMMARY"
             exit 1
           elif [[ "${MANUAL_UPLOAD}" == "true" ]]; then
             echo "::error::Manual upload requested, but Android signing credentials are missing in release environment: $missing_list"
-            echo "### Android release failed: missing `$missing_list` in `release` environment" >> "$GITHUB_STEP_SUMMARY"
+            printf '### Android release failed: missing `%s` in `release` environment\n' "$missing_list" >> "$GITHUB_STEP_SUMMARY"
             exit 1
           else
             echo "::warning::Android signed AAB and Play upload skipped — missing secrets in release environment: $missing_list"
-            echo "### Android release skipped — missing `$missing_list` in `release` environment" >> "$GITHUB_STEP_SUMMARY"
+            printf '### Android release skipped — missing `%s` in `release` environment\n' "$missing_list" >> "$GITHUB_STEP_SUMMARY"
           fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: steps.signing.outputs.ready == 'true'
@@ -143,11 +143,11 @@ jobs:
             echo "ready=true" >> "$GITHUB_OUTPUT"
           elif [[ -n "${ANDROID_PLAY_SERVICE_ACCOUNT_JSON:-}" ]]; then
             echo "::error::ANDROID_PLAY_SERVICE_ACCOUNT_JSON is set, but repository variable ANDROID_PACKAGE_NAME is missing"
-            echo "### Play upload failed: missing `ANDROID_PACKAGE_NAME` repository variable" >> "$GITHUB_STEP_SUMMARY"
+            printf '### Play upload failed: missing `ANDROID_PACKAGE_NAME` repository variable\n' >> "$GITHUB_STEP_SUMMARY"
             exit 1
           else
             echo "::warning::Play internal track upload skipped — ANDROID_PLAY_SERVICE_ACCOUNT_JSON is not set in release environment"
-            echo "### Play upload skipped — `ANDROID_PLAY_SERVICE_ACCOUNT_JSON` not set in `release` environment" >> "$GITHUB_STEP_SUMMARY"
+            printf '### Play upload skipped — `ANDROID_PLAY_SERVICE_ACCOUNT_JSON` not set in `release` environment\n' >> "$GITHUB_STEP_SUMMARY"
           fi
       - uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
         if: steps.signing.outputs.ready == 'true' && steps.play.outputs.ready == 'true'
