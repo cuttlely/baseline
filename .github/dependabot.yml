@@ -1,5 +1,6 @@
 version: 2
 updates:
+  # Active by default: keeps pinned GitHub Actions up to date.
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
@@ -9,83 +10,59 @@ updates:
       github-actions-updates:
         patterns: ["*"]
 
-  - package-ecosystem: "npm"
-    directory: "/"
-    schedule:
-      interval: weekly
-    open-pull-requests-limit: 3
-    groups:
-      npm-updates:
-        patterns: ["*"]
-
-  - package-ecosystem: "pip"
-    directory: "/"
-    schedule:
-      interval: weekly
-    open-pull-requests-limit: 3
-    groups:
-      pip-updates:
-        patterns: ["*"]
-
-  - package-ecosystem: "gomod"
-    directory: "/"
-    schedule:
-      interval: weekly
-    open-pull-requests-limit: 3
-    groups:
-      gomod-updates:
-        patterns: ["*"]
-
-  - package-ecosystem: "gradle"
-    directory: "/"
-    schedule:
-      interval: weekly
-    open-pull-requests-limit: 3
-    groups:
-      gradle-updates:
-        patterns: ["*"]
-
-  - package-ecosystem: "maven"
-    directory: "/"
-    schedule:
-      interval: weekly
-    open-pull-requests-limit: 3
-    groups:
-      maven-updates:
-        patterns: ["*"]
-
-  - package-ecosystem: "docker"
-    directory: "/"
-    schedule:
-      interval: weekly
-    open-pull-requests-limit: 3
-    groups:
-      docker-updates:
-        patterns: ["*"]
-
-  - package-ecosystem: "terraform"
-    directory: "/"
-    schedule:
-      interval: weekly
-    open-pull-requests-limit: 3
-    groups:
-      terraform-updates:
-        patterns: ["*"]
-
-  - package-ecosystem: "bundler"
-    directory: "/"
-    schedule:
-      interval: weekly
-    open-pull-requests-limit: 3
-    groups:
-      bundler-updates:
-        patterns: ["*"]
-
-  - package-ecosystem: "pub"
-    directory: "/"
-    schedule:
-      interval: weekly
-    open-pull-requests-limit: 3
-    groups:
-      pub-updates:
-        patterns: ["*"]
+  # Uncomment the ecosystems your project uses once their manifests exist
+  # (adjust directory if manifests live in a subdirectory):
+  #
+  # - package-ecosystem: "npm"           # Node.js (package.json / lockfile)
+  #   directory: "/"
+  #   schedule: { interval: weekly }
+  #   open-pull-requests-limit: 3
+  #   groups: { npm-updates: { patterns: ["*"] } }
+  #
+  # - package-ecosystem: "pip"           # Python (pyproject.toml / requirements.txt)
+  #   directory: "/"
+  #   schedule: { interval: weekly }
+  #   open-pull-requests-limit: 3
+  #   groups: { pip-updates: { patterns: ["*"] } }
+  #
+  # - package-ecosystem: "gomod"         # Go (go.mod)
+  #   directory: "/"
+  #   schedule: { interval: weekly }
+  #   open-pull-requests-limit: 3
+  #   groups: { gomod-updates: { patterns: ["*"] } }
+  #
+  # - package-ecosystem: "gradle"        # Java/Kotlin/Android (build.gradle / build.gradle.kts)
+  #   directory: "/"
+  #   schedule: { interval: weekly }
+  #   open-pull-requests-limit: 3
+  #   groups: { gradle-updates: { patterns: ["*"] } }
+  #
+  # - package-ecosystem: "maven"         # Java/Kotlin (pom.xml)
+  #   directory: "/"
+  #   schedule: { interval: weekly }
+  #   open-pull-requests-limit: 3
+  #   groups: { maven-updates: { patterns: ["*"] } }
+  #
+  # - package-ecosystem: "docker"        # Container base images (Dockerfile)
+  #   directory: "/"
+  #   schedule: { interval: weekly }
+  #   open-pull-requests-limit: 3
+  #   groups: { docker-updates: { patterns: ["*"] } }
+  #
+  # - package-ecosystem: "terraform"     # Terraform / OpenTofu providers and modules (*.tf)
+  #   directory: "/"
+  #   schedule: { interval: weekly }
+  #   open-pull-requests-limit: 3
+  #   groups: { terraform-updates: { patterns: ["*"] } }
+  #
+  # - package-ecosystem: "bundler"       # Ruby / Fastlane / CocoaPods (Gemfile)
+  #   directory: "/"
+  #   schedule: { interval: weekly }
+  #   open-pull-requests-limit: 3
+  #   groups: { bundler-updates: { patterns: ["*"] } }
+  #
+  # - package-ecosystem: "pub"           # Dart / Flutter (pubspec.yaml)
+  #   directory: "/"
+  #   schedule: { interval: weekly }
+  #   open-pull-requests-limit: 3
+  #   groups: { pub-updates: { patterns: ["*"] } }

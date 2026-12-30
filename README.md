@@ -11,7 +11,7 @@ Start a project with four stable CI checks, security scanning and a two-stage re
 5. Set the repository controls below. Try relevant optional workflows manually, then enable the ones you want on every applicable change.
 
 
-> **Note on private repositories and release protection:** On private repositories without GitHub Advanced Security, CodeQL result upload and `dependency-review` require Code Scanning / Dependency Graph availability (they are intentionally omitted from the required status checks list so merges are not blocked). Configure a GitHub `release` environment with required reviewers and branch/tag protection rules before storing signing or store-upload secrets.
+> **Note on private repositories and release protection:** On private repositories without GitHub Advanced Security, CodeQL still runs full analysis with `upload: never`, attaches the SARIF report as a workflow artifact, and fails on error-level findings; going public, or enabling GHAS and setting `CODE_SCANNING_ENABLED=true`, turns on Code Scanning upload and alerts. Similarly, `dependency-review` runs automatically on public repositories and on private repositories once `DEPENDENCY_REVIEW_ENABLED=true` is set. Configure a GitHub `release` environment with required reviewers and branch/tag protection rules before storing signing or store-upload secrets.
 
 ## Task contract
 
@@ -46,7 +46,7 @@ Here **main** means a push to `main`, **PR** means `pull_request`, **tag** means
 
 Infrastructure watches configuration, Dockerfiles, YAML and its discovery script. Other optional sets ignore changes confined to Markdown, `docs/` or `.projects/` on branch pushes and PRs. Required checks have no path filters. New PR runs cancel older runs for that PR. Main runs keep running.
 
-[Dependabot](.github/dependabot.yml) groups weekly updates by ecosystem at the repository root. Adjust directories for nested projects. Remove unused entries if your repository reports missing manifests.
+[Dependabot](.github/dependabot.yml) starts with `github-actions` active so an empty repository stays green. Nine additional ecosystems (`npm`, `pip`, `gomod`, `gradle`, `maven`, `docker`, `terraform`, `bundler`, `pub`) are included as ready-to-uncomment blocks in `.github/dependabot.yml` — uncomment each one once its manifest exists and adjust `directory` for nested projects.
 
 ## Variables and secrets
 
@@ -55,7 +55,7 @@ Use **Settings → Secrets and variables → Actions**. Enter enable flags as re
 | Set | Repository variables | Secrets and prerequisites |
 | --- | --- | --- |
 | CI | None | None |
-| [CodeQL and security](docs/security.md) | Optional `CODEQL_LANGUAGES` JSON array | No custom secrets. Enable advanced code scanning and the dependency graph where available |
+| [CodeQL and security](docs/security.md) | Optional `CODEQL_LANGUAGES` JSON array; `CODE_SCANNING_ENABLED=true` and `DEPENDENCY_REVIEW_ENABLED=true` for private repos with GHAS | No custom secrets. Public repos upload CodeQL SARIF and run dependency review automatically |
 | [Releases](docs/release.md) | None | `GITHUB_TOKEN` with contents write only in the publish job |
 | Container | Optional `ENABLE_CONTAINER` and `CONTAINER_FILE` for a custom file path | `GITHUB_TOKEN` with package write access for GHCR |
 | [Infrastructure](docs/infra.md) | `ENABLE_INFRA`, optional `IAC_TOOL=opentofu` | Plans require `INFRA_CREDENTIALS_READY` and working provider access. Optional `TF_API_TOKEN` for HCP Terraform |

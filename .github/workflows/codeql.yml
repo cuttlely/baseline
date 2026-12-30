@@ -96,3 +96,61 @@ jobs:
       - uses: github/codeql-action/analyze@6f2ac81f5cd81fe351a197ba0b00d91d03cd2aee # v4.39.0
         with:
           category: /language:${{ matrix.language }}
+          output: ${{ runner.temp }}/codeql-results
+          upload: ${{ (github.event.repository.private == false || vars.CODE_SCANNING_ENABLED == 'true') && 'always' || 'never' }}
+      - name: Upload SARIF artifact when Code Scanning upload is off
+        if: ${{ github.event.repository.private != false && vars.CODE_SCANNING_ENABLED != 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: codeql-sarif-${{ matrix.language }}
+          path: ${{ runner.temp }}/codeql-results/*.sarif
+          if-no-files-found: error
+          retention-days: 14
+      - name: Fail on error-level SARIF findings when Code Scanning upload is off
+        if: ${{ github.event.repository.private != false && vars.CODE_SCANNING_ENABLED != 'true' }}
+        shell: python
+        env:
+          SARIF_DIR: ${{ runner.temp }}/codeql-results
+        run: |
+          import glob
+          import json
+          import os
+          import sys
+
+          sarif_files = sorted(glob.glob(os.path.join(os.environ["SARIF_DIR"], "*.sarif")))
+          if not sarif_files:
+              print("No SARIF files found in " + os.environ["SARIF_DIR"], file=sys.stderr)
+              sys.exit(1)
+
+          total = 0
+          errors = []
+          for path in sarif_files:
+              with open(path, encoding="utf-8") as fh:
+                  data = json.load(fh)
+              for run in data.get("runs", []):
+                  rule_levels = {}
+                  driver = run.get("tool", {}).get("driver", {})
+                  for rule in driver.get("rules", []):
+                      rid = rule.get("id")
+                      lvl = rule.get("defaultConfiguration", {}).get("level")
+                      if rid and lvl:
+                          rule_levels[rid] = lvl
+                  for ext in run.get("tool", {}).get("extensions", []):
+                      for rule in ext.get("rules", []):
+                          rid = rule.get("id")
+                          lvl = rule.get("defaultConfiguration", {}).get("level")
+                          if rid and lvl:
+                              rule_levels[rid] = lvl
+                  for result in run.get("results", []):
+                      total += 1
+                      rid = result.get("ruleId", "unknown")
+                      level = result.get("level") or rule_levels.get(rid, "warning")
+                      if level == "error":
+                          msg = result.get("message", {}).get("text", "")
+                          errors.append(f"{os.path.basename(path)}: [{rid}] {msg}")
+
+          print(f"CodeQL SARIF check: {total} total finding(s), {len(errors)} error-level finding(s).")
+          if errors:
+              for line in errors:
+                  print(f"::error::{line}")
+              sys.exit(1)
